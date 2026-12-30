@@ -54,6 +54,7 @@ class Request:
         _validate_request_body(kwargs)
         self._session_kwargs = kwargs if kwargs else {}
         self._fp: Optional[bytes] = None
+        self._fp_flags: Optional[Tuple[bool, bool, bool]] = None
 
     def copy(self) -> "Request":
         """Create a copy of this request."""
@@ -80,9 +81,12 @@ class Request:
     ) -> bytes:
         """Generate a unique fingerprint for deduplication.
 
-        Caches the result in self._fp after first computation.
+        Caches the result in self._fp, keyed by the include flags: a
+        fingerprint computed without kwargs must not answer a later
+        include_kwargs=True call (or the reverse).
         """
-        if self._fp is not None:
+        flags = (include_kwargs, include_headers, keep_fragments)
+        if self._fp is not None and getattr(self, "_fp_flags", None) == flags:
             return self._fp
         kwargs = self._session_kwargs
         post_data, content, json_data = kwargs.get("data"), kwargs.get("content"), kwargs.get("json")
@@ -130,6 +134,7 @@ class Request:
 
         fp = hashlib.sha1(dumps(data, sort_keys=True), usedforsecurity=False).digest()
         self._fp = fp
+        self._fp_flags = flags
         return fp
 
     def __repr__(self) -> str:
