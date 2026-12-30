@@ -164,6 +164,20 @@ class TestRequestProperties:
         assert fp1 == fp2
         assert fp1 != fp3
 
+    def test_fingerprint_cache_is_keyed_by_include_flags(self):
+        """A plain fingerprint must not answer an include_kwargs call."""
+        r1 = Request("https://example.com", timeout=1)
+        r2 = Request("https://example.com", timeout=2)
+
+        plain1 = r1.update_fingerprint()
+        plain2 = r2.update_fingerprint()
+        assert plain1 == plain2
+
+        assert r1.update_fingerprint(include_kwargs=True) != r2.update_fingerprint(include_kwargs=True)
+        # Same flags again: cached, stable. Back to plain: recomputed equal.
+        assert r1.update_fingerprint(include_kwargs=True) == r1.update_fingerprint(include_kwargs=True)
+        assert r1.update_fingerprint() == plain1
+
     def test_fingerprint_include_headers_preserves_header_value_case(self):
         """Test header values are fingerprinted without lowercasing."""
         r1 = Request("https://example.com", headers={"X-Test": "A"})
