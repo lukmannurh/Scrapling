@@ -1,3 +1,4 @@
+from math import isfinite
 from email.utils import parsedate_to_datetime
 from datetime import datetime, timezone
 
@@ -17,7 +18,10 @@ def parse_retry_after(headers: Mapping[str, str]) -> Optional[float]:
         return None
 
     try:
-        return max(float(value), 0.0)
+        # float() also accepts "nan"/"inf", which are not a wait a server can ask for
+        seconds = float(value)
+        if isfinite(seconds):
+            return max(seconds, 0.0)
     except ValueError:
         pass
 
@@ -90,7 +94,11 @@ class AutoThrottle:
         if not ok:
             penalty = current_delay
             if self.block_backoff:
-                penalty = retry_after if retry_after is not None else current_delay * BLOCK_BACKOFF_FACTOR
+                penalty = (
+                    retry_after
+                    if retry_after is not None and isfinite(retry_after)
+                    else current_delay * BLOCK_BACKOFF_FACTOR
+                )
             new_delay = max(new_delay, penalty, current_delay)  # A block can never speed the spider up
 
         new_delay = min(max(new_delay, floor), self.max_delay)

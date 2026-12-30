@@ -171,6 +171,12 @@ class TestBlockBackoff:
 
         assert throttle.record("example.com", latency=0.05, ok=False, retry_after=0.0) == 10.0
 
+    def test_non_finite_retry_after_falls_back_to_doubling(self):
+        """A nan/inf wait must not poison the domain delay"""
+        for retry_after in (float("nan"), float("inf")):
+            throttle = AutoThrottle(start_delay=1.0, max_delay=60.0)
+            assert throttle.record("example.com", latency=0.05, ok=False, retry_after=retry_after) == 2.0
+
     def test_retry_after_is_ignored_when_backoff_is_disabled(self):
         throttle = AutoThrottle(start_delay=1.0, block_backoff=False)
 
@@ -225,6 +231,11 @@ class TestParseRetryAfter:
 
     def test_negative_seconds_are_clamped(self):
         assert parse_retry_after({"Retry-After": "-5"}) == 0.0
+
+    def test_non_finite_seconds_are_ignored(self):
+        """float() accepts these, but no server can ask us to wait nan/inf seconds"""
+        for value in ("nan", "NaN", "inf", "-inf", "Infinity", "1e999"):
+            assert parse_retry_after({"Retry-After": value}) is None
 
     def test_garbage_is_ignored(self):
         for value in ("soon", "", "   ", "12 seconds"):
