@@ -513,6 +513,44 @@ class TestProcessRequest:
         assert engine.stats.proxies[0] == proxies
 
     @pytest.mark.asyncio
+    async def test_proxy_password_redacted_in_stats(self):
+        """Stats are logged at the end of a crawl, so they must never hold the password"""
+        spider = MockSpider()
+        engine = _make_engine(spider=spider)
+
+        request = Request("https://example.com", sid="default", proxy="http://user:secret@proxy.example.com:8080")
+        await engine._process_request(request)
+
+        assert engine.stats.proxies == ["http://user:***@proxy.example.com:8080"]
+        assert "secret" not in str(engine.stats.to_dict())
+
+    @pytest.mark.asyncio
+    async def test_proxies_dict_passwords_redacted_in_stats(self):
+        spider = MockSpider()
+        engine = _make_engine(spider=spider)
+
+        proxies = {"http": "http://user:secret@proxy.example.com:8080", "https": "https://proxy.example.com:8443"}
+        request = Request("https://example.com", sid="default", proxies=proxies)
+        await engine._process_request(request)
+
+        assert engine.stats.proxies == [
+            {"http": "http://user:***@proxy.example.com:8080", "https": "https://proxy.example.com:8443"}
+        ]
+
+    @pytest.mark.asyncio
+    async def test_proxy_dict_password_redacted_in_stats(self):
+        spider = MockSpider()
+        engine = _make_engine(spider=spider)
+
+        proxy = {"server": "http://proxy.example.com:8080", "username": "user", "password": "secret"}
+        request = Request("https://example.com", sid="default", proxy=proxy)
+        await engine._process_request(request)
+
+        assert engine.stats.proxies == [
+            {"server": "http://proxy.example.com:8080", "username": "user", "password": "***"}
+        ]
+
+    @pytest.mark.asyncio
     async def test_uses_parse_when_no_callback(self):
         items_seen = []
 

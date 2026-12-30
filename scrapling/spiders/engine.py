@@ -26,6 +26,33 @@ def _dump(obj: Dict) -> str:
     return json.dumps(obj, indent=4)
 
 
+def _redact_proxy_url(url: str) -> str:
+    """Mask the password in a proxy URL, keeping the rest readable for stats."""
+    scheme, sep, rest = url.partition("://")
+    if not sep:
+        return url
+    authority, slash, tail = rest.partition("/")
+    userinfo, at, host = authority.rpartition("@")
+    if not at or ":" not in userinfo:
+        return url
+    user = userinfo.split(":", 1)[0]
+    return f"{scheme}://{user}:***@{host}{slash}{tail}"
+
+
+def _redact_proxy(proxy: Any) -> Any:
+    """Copy a proxy setting with any password masked, so stats and logs never hold it."""
+    if isinstance(proxy, str):
+        return _redact_proxy_url(proxy)
+    if isinstance(proxy, dict):
+        return {
+            key: "***" if isinstance(key, str) and key.lower() == "password" and value else _redact_proxy(value)
+            for key, value in proxy.items()
+        }
+    if isinstance(proxy, (list, tuple)):
+        return type(proxy)(_redact_proxy(value) for value in proxy)
+    return proxy
+
+
 class CrawlerEngine:
     """Orchestrates the crawling process."""
 
@@ -219,9 +246,9 @@ class CrawlerEngine:
                 await anyio.sleep(delay)
 
             if request._session_kwargs.get("proxy"):
-                self.stats.proxies.append(request._session_kwargs["proxy"])
+                self.stats.proxies.append(_redact_proxy(request._session_kwargs["proxy"]))
             if request._session_kwargs.get("proxies"):
-                self.stats.proxies.append(dict(request._session_kwargs["proxies"]))
+                self.stats.proxies.append(_redact_proxy(dict(request._session_kwargs["proxies"])))
             try:
                 started_at = anyio.current_time()
                 response = await self.session_manager.fetch(request)
